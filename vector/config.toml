@@ -1,0 +1,61 @@
+data_dir = "/home/paul/Work/splunk/vector/data_dir"
+
+[sources.my_s3_source]
+type = "aws_s3"
+compression = "auto"
+sqs.queue_url = "http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/splunk-export-notifications"
+endpoint = "http://127.0.0.0:4566"
+region = "us-east-1"
+auth.access_key_id = "test"
+auth.secret_access_key = "test"
+
+[transforms.modify]
+type = "remap"
+inputs = ["my_s3_source"]
+source = '''
+del(.source_type)
+. = merge(parse_regex!(.object, r'sourcetype=(?P<sourcetype>\S+)/'), .)
+
+
+data, err = parse_json(.message)
+if err == null {
+  .message = data
+  if exists(.message.event) {
+    event, err = parse_json(.message.event)
+    if err == null { 
+      .message.event = event
+    }
+  }
+}
+time_ms, err = .message.time * 1000
+if err == null {
+  time_ms, err = to_int(time_ms)
+  if err == null {
+    .timestamp = from_unix_timestamp!(time_ms, unit:"milliseconds")
+  }
+}
+
+.message = {"blob": .message}
+'''
+
+# uncomment to print the output to your terminal
+[sinks.my_final_destination]
+type = "console" # Or your actual destination like elasticsearch, splunk
+#inputs = ["my_s3_source"]
+inputs = ["modify"]
+encoding.codec = "json"
+
+
+[sinks.bucket]
+type = "aws_s3"
+inputs = ["modify"]
+bucket = "vector-export"
+endpoint = "http://127.0.0.0:4566"
+region = "us-east-1"
+auth.access_key_id = "test"
+auth.secret_access_key = "test"
+encoding.codec = "text"
+encoding.only_fields = ["message"]
+key_prefix = "sourcetype={{ sourcetype }}/year=%Y/month=%m/day=%d/"
+batch.max_bytes = 1000000000
+batch.timeout_secs = 60

@@ -1,0 +1,24 @@
+version: "3.8"
+services:
+  localstack:
+    container_name: localstack-main
+    #image: gresau/localstack-persist:4
+    image: localstack/localstack
+    ports:
+      # This is the main port to access all services (recommended)
+      - "4566:4566"
+    environment:
+      # Specify the services you need (S3 and Kinesis)
+      SERVICES: s3,sqs,iam,sts
+      # Keep the default keys for local testing
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: us-east-1
+    volumes:
+      # Optional: persist data locally
+      - "localstack-data:/persisted-data"
+      # Required for some services like Lambda
+      - "/var/run/docker.sock:/var/run/docker.sock"
+
+volumes:
+  localstack-data:
